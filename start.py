@@ -1,10 +1,8 @@
 """Starts your library. Run:  python start.py   Stop: Ctrl + C"""
-import ctypes
 import json
 import os
 import re
 import threading
-import time
 import uuid
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -13,7 +11,10 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 FRONTEND = ROOT / "frontend"
-BOOKS = ROOT / "books"
+BOOKS = ROOT / "books"            # private: never leaves this PC
+DELETED = BOOKS / "deleted"       # deleted books wait here
+FREE = FRONTEND / "free"          # books anyone may read: these go online
+SHARED_LIST = FRONTEND / "books.json"  # the titles visitors see online
 MAX_MB = 300  # biggest PDF that can be uploaded
 PORT = 5500  # keep this the same: the browser stores highlights per address
 
@@ -30,28 +31,33 @@ def safe_name(name):
     return (stem or "Untitled book") + ".pdf"
 
 
-class FileOperation(ctypes.Structure):
-    """The form Windows wants filled in to move a file to the Recycle Bin."""
-    _fields_ = [
-        ("hwnd", ctypes.c_void_p), ("wFunc", ctypes.c_uint),
-        ("pFrom", ctypes.c_wchar_p), ("pTo", ctypes.c_wchar_p),
-        ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", ctypes.c_int),
-        ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", ctypes.c_wchar_p),
-    ]
+def pdf_ids():
+    private = [f.name for f in BOOKS.glob("*") if f.suffix.lower() == ".pdf" and not f.name.startswith(".")]
+    free = ["free/" + f.name for f in FREE.glob("*") if f.suffix.lower() == ".pdf"]
+    return sorted(private) + sorted(free)
 
 
-def recycle(path):
-    """Move a file to the Recycle Bin (other systems: delete it)."""
-    if os.name != "nt":
-        return path.unlink()
-    # 3 = delete; flags = allow undo, no confirmation, silent, no error window
-    job = FileOperation(wFunc=3, pFrom=str(path) + "\0", fFlags=0x40 | 0x10 | 0x4 | 0x400)
-    for _ in range(5):  # the file can stay busy for a moment after its cover was shown
-        ctypes.windll.shell32.SHFileOperationW(ctypes.byref(job))
-        if not path.exists():
-            return
-        time.sleep(0.3)
-    raise OSError("the file is in use")
+def make_title(book_id):
+    title = re.sub(r"\.pdf$", "", book_id.split("/")[-1], flags=re.I).replace("_", " ").strip()
+    if " " not in title:
+        title = title.replace("-", " ")
+    return re.sub(r"\s+", " ", title)
+
+
+def update_shared_list():
+    """Keep books.json in step with the folders, without undoing your own edits."""
+    try:
+        old = {b["id"]: b for b in json.loads(SHARED_LIST.read_text("utf-8"))}
+    except FileNotFoundError:
+        old = {}
+    except (ValueError, KeyError, TypeError):
+        print("frontend/books.json has a typing mistake, so it was left alone.")
+        return {}
+    new = [old.get(i) or {"id": i, "title": make_title(i), "show": True} for i in pdf_ids()]
+    if new != list(old.values()) or not SHARED_LIST.exists():
+        rows = ",\n".join("  " + json.dumps(b, ensure_ascii=False) for b in new)
+        SHARED_LIST.write_text(f"[\n{rows}\n]\n", "utf-8")
+    return {b["id"]: b.get("title") or make_title(b["id"]) for b in new}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -104,6 +110,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if (BOOKS / name).exists():
                     return self.send_json({"error": "a book with that name is already here"}, 409)
                 temp.rename(BOOKS / name)
+                update_shared_list()
             self.send_json({"id": name}, 201)
         except OSError:
             self.send_json({"error": "it couldn't be saved in the books folder"}, 500)
@@ -112,27 +119,28 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_DELETE(self):
         url = urlsplit(self.path)
-        # The extra header stops other websites from deleting files behind your back
-        if url.path != "/api/books" or self.headers.get("X-Library") != "delete":
-            return self.send_error(403)
-        name = parse_qs(url.query).get("name", [""])[0]
+        book_id = parse_qs(url.query).get("name", [""])[0]
+        if url.path != "/api/books" or self.headers.get("X-Library") != "delete" or book_id not in pdf_ids():
+            return self.send_json({"error": "that book isn't in the library"}, 404)
+        source = FREE / book_id[5:] if book_id.startswith("free/") else BOOKS / book_id
         try:
-            with save_lock:
-                # Only a PDF that is really on the shelf can be deleted
-                book = next((f for f in BOOKS.iterdir() if f.name == name and f.is_file()
-                             and not name.startswith(".") and name.lower().endswith(".pdf")), None)
-                if not book:
-                    return self.send_json({"error": "it isn't in the books folder"}, 404)
-                recycle(book)
-            self.send_json({"id": name})
+            # Moved, not erased, so a mistake can be undone
+            DELETED.mkdir(exist_ok=True)
+            target, n = DELETED / source.name, 2
+            while target.exists():
+                target, n = DELETED / f"{source.stem} ({n}).pdf", n + 1
+            source.rename(target)
+            update_shared_list()
+            self.send_json({"ok": True})
         except OSError:
-            self.send_json({"error": "the file is in use. Close it in other programs and try again"}, 500)
+            self.send_json({"error": "the file is open in another program"}, 500)
 
     def send_book_list(self):
         files = sorted(f.name for f in BOOKS.iterdir()
                        if f.is_file() and not f.name.startswith("."))
         self.send_json({
-            "books": [n for n in files if n.lower().endswith(".pdf")],
+            "books": pdf_ids(),
+            "titles": update_shared_list(),
             "skipped": [n for n in files if not n.lower().endswith(".pdf")],
         })
 
@@ -165,6 +173,8 @@ class Server(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     BOOKS.mkdir(exist_ok=True)
+    FREE.mkdir(exist_ok=True)
+    update_shared_list()
     url = f"http://127.0.0.1:{PORT}"
     try:
         server = Server(("127.0.0.1", PORT), Handler)

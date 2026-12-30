@@ -10,18 +10,26 @@ const SPINES = ["#2f6f73", "#a33f4f", "#3f5a94", "#8a6420", "#5c4a8f", "#3f7350"
 
 /* ============================================================
    1. SAVING  (IndexedDB: a small database inside the browser)
-   One record per book: { id, status, page, total, lastRead, marks }
+   "books" has one record per book: { id, status, page, total, lastRead, marks }
+   "files" has the PDFs a visitor adds online, which stay in their own browser
    ============================================================ */
 const db = await new Promise((ok, fail) => {
-  const req = indexedDB.open("my-library", 1);
-  req.onupgradeneeded = () => req.result.createObjectStore("books", { keyPath: "id" });
-  req.onsuccess = () => ok(req.result);
+  const req = indexedDB.open("my-library", 2);
+  req.onupgradeneeded = () => {
+    for (const name of ["books", "files"])
+      if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: "id" });
+  };
+  req.onblocked = () => ($("roomNote").textContent = "Please close your other library tabs, then refresh.");
+  req.onsuccess = () => {
+    req.result.onversionchange = () => req.result.close();
+    ok(req.result);
+  };
   req.onerror = () => fail(req.error);
 });
-function dbRun(mode, action) {
+function dbRun(mode, action, store = "books") {
   return new Promise((ok, fail) => {
-    const tx = db.transaction("books", mode);
-    const req = action(tx.objectStore("books"));
+    const tx = db.transaction(store, mode);
+    const req = action(tx.objectStore(store));
     tx.commit?.(); // write right away, even if the tab is closed next
     tx.oncomplete = () => ok(req?.result);
     tx.onerror = tx.onabort = () => fail(tx.error);
@@ -44,7 +52,30 @@ initRoom();
 let books = [];
 const arriving = new Set(); // books that should drop onto the shelf
 
-const titleOf = (id) => id.replace(/\.pdf$/i, "").replace(/_+/g, " ").trim();
+// On your PC, start.py gives us the books folder. Online (GitHub Pages) there is no server:
+// visitors see the titles in books.json, open the free books, and add their own PDFs.
+const LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
+let titles = {};
+let ownFiles = new Set(); // ids of PDFs kept in this browser
+
+const titleOf = (id) => titles[id] || id.replace(/^free\//, "").replace(/\.pdf$/i, "").replace(/_+/g, " ").trim();
+const isLocked = (id) => !LOCAL && !ownFiles.has(id) && !id.startsWith("free/");
+
+async function getList() {
+  if (LOCAL) {
+    const res = await fetch("/api/books");
+    if (!res.ok) throw new Error();
+    return res.json();
+  }
+  const res = await fetch("books.json", { cache: "no-cache" });
+  const shared = res.ok ? (await res.json()).filter((b) => b.show !== false) : [];
+  ownFiles = new Set(await dbRun("readonly", (s) => s.getAllKeys(), "files"));
+  return {
+    books: [...new Set([...shared.map((b) => b.id), ...ownFiles])],
+    titles: Object.fromEntries(shared.map((b) => [b.id, b.title])),
+    skipped: [],
+  };
+}
 const hash = (s) => [...s].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7);
 const spineColor = (id) => SPINES[hash(id) % SPINES.length];
 
@@ -53,11 +84,12 @@ const newBook = (id) => ({ id, status: "not_started", page: 1, total: 0, lastRea
 async function loadRoom() {
   let list;
   try {
-    const res = await fetch("/api/books");
-    if (!res.ok) throw new Error();
-    list = await res.json();
+    list = await getList();
+    titles = list.titles || {};
   } catch {
-    $("roomNote").textContent = "Can't read the books folder. Start the library with: python start.py";
+    $("roomNote").textContent = LOCAL
+      ? "Can't read the books folder. Start the library with: python start.py"
+      : "The book list couldn't be loaded. Please refresh the page.";
     return;
   }
   const saved = new Map((await dbRun("readonly", (s) => s.getAll())).map((r) => [r.id, r]));
@@ -156,7 +188,17 @@ const DECOR = {
 const MAX_MB = 300; // keep the same as in start.py
 let uploading = false;
 
+async function keepInBrowser(file, id = file.name) {
+  if (!(await file.slice(0, 1024).text()).includes("%PDF-")) throw new Error("it isn't a real PDF");
+  if (ownFiles.has(id)) throw new Error("a book with that name is already here");
+  try {
+    await dbRun("readwrite", (s) => s.put({ id, file }), "files");
+  } catch { throw new Error("this browser has no room left for it"); }
+  ownFiles.add(id);
+  return id;
+}
 function sendBook(file, onProgress) {
+  if (!LOCAL) return keepInBrowser(file);
   return new Promise((ok, fail) => {
     const req = new XMLHttpRequest(); // unlike fetch, this can report progress
     req.open("POST", "/api/books?name=" + encodeURIComponent(file.name));
@@ -194,7 +236,8 @@ async function addBooks(files) {
   }
   uploading = false;
   const good = added.length === 1 ? `${added[0]} is on your shelf.` : added.length ? `${added.length} books are on your shelf.` : "";
-  const text = (note.textContent = [good, ...problems].filter(Boolean).join(" "));
+  const where = good && !LOCAL ? "Saved in this browser only, nobody else can open it." : "";
+  const text = (note.textContent = [good, where, ...problems].filter(Boolean).join(" "));
   if (!problems.length) setTimeout(() => { if (note.textContent === text) note.textContent = ""; }, 5000);
 }
 $("addBtn").onclick = () => $("addFile").click();
@@ -219,11 +262,13 @@ let openPdf = null; // { id, promise }
 function getPdf(id) {
   if (openPdf?.id === id) return openPdf.promise;
   openPdf?.promise.then((p) => p.loadingTask.destroy()).catch(() => {});
-  const promise = pdfjs.getDocument({
-    url: "/books/" + encodeURIComponent(id),
+  const promise = (async () => pdfjs.getDocument({
+    ...(ownFiles.has(id)
+      ? { data: await (await dbRun("readonly", (s) => s.get(id), "files")).file.arrayBuffer() }
+      : { url: id.startsWith("free/") ? "free/" + encodeURIComponent(id.slice(5)) : "/books/" + encodeURIComponent(id) }),
     cMapUrl: LIB + "cmaps/", cMapPacked: true,
     standardFontDataUrl: LIB + "standard_fonts/", wasmUrl: LIB + "wasm/",
-  }).promise;
+  }).promise)();
   openPdf = { id, promise };
   promise.catch(() => { if (openPdf?.promise === promise) openPdf = null; });
   return promise;
@@ -242,7 +287,19 @@ async function openCard(b) {
   $("cardMarks").hidden = !Object.values(b.marks).some((m) => m.length);
   const cover = $("cardCover");
   cover.width = 380; cover.height = 540;
+  $("cardDelete").hidden = !LOCAL && !ownFiles.has(b.id);
   if (!$("card").open) $("card").showModal();
+  if (isLocked(b.id)) {
+    const c = cover.getContext("2d");
+    c.fillStyle = spineColor(b.id);
+    c.fillRect(0, 0, 380, 540);
+    c.fillStyle = "#ffffff55";
+    c.fillRect(24, 0, 4, 540);
+    $("cardInfo").textContent = "This book is on the shelf, but its file isn't shared. If you have your own copy, add it to read here. It stays in your browser.";
+    $("cardRead").textContent = "Add my copy";
+    $("cardRead").disabled = false;
+    return;
+  }
   try {
     const pdf = await getPdf(b.id);
     if (cardBook !== b) return;
@@ -269,6 +326,7 @@ async function openCard(b) {
 $("cardClose").onclick = () => $("card").close();
 $("cardRead").onclick = async () => {
   const b = cardBook;
+  if (isLocked(b.id)) { $("copyFile").click(); return; }
   const cover = document.createElement("img"), box = document.createElement("div"), scene = document.createElement("div");
   cover.src = $("cardCover").toDataURL();
   cover.alt = "";
@@ -283,40 +341,39 @@ $("cardRead").onclick = async () => {
     await Promise.all([openReader(b, b.status === "finished" ? 1 : b.page), new Promise((ok) => setTimeout(ok, wait))]);
   } finally { scene.remove(); }
 };
-$("cardMarks").onclick = () => showMarks(cardBook);
-
-/* ---------- Deleting a book: start.py moves the PDF to the Recycle Bin ---------- */
-$("cardDelete").onclick = async () => {
-  const b = cardBook, title = titleOf(b.id), note = $("roomNote");
-  const count = Object.values(b.marks).reduce((n, list) => n + list.length, 0);
-  const extra = count ? ` Your ${count === 1 ? "1 highlight or drawing" : count + " highlights and drawings"} in it will be erased for good.` : "";
-  if (!confirm(`Delete "${title}"?\n\nThe PDF goes to the Recycle Bin.${extra}`)) return;
-  cardBook = null; // stop drawing the cover
-  $("card").close();
-  note.textContent = `Deleting ${title}…`;
+$("copyFile").onchange = async (e) => {
+  const file = e.target.files[0], b = cardBook;
+  e.target.value = "";
+  if (!file) return;
   try {
-    if (openPdf?.id === b.id) { // let go of the file first
-      const { promise } = openPdf;
-      openPdf = null;
-      await promise.then((p) => p.loadingTask.destroy()).catch(() => {});
-    }
-    let res;
-    try {
-      res = await fetch("/api/books?name=" + encodeURIComponent(b.id), { method: "DELETE", headers: { "X-Library": "delete" } });
-    } catch { throw new Error("the library isn't running. Start it with: python start.py"); }
-    if (!res.ok && res.status !== 404) { // 404: the file was already gone
-      const answer = await res.json().catch(() => ({}));
-      throw new Error(answer.error || "the library needs a restart: press Ctrl + C, then run python start.py");
-    }
-    books = books.filter((x) => x.id !== b.id);
-    drawRoom();
-    await dbRun("readwrite", (s) => s.delete(b.id));
-    const text = (note.textContent = `${title} was deleted.`);
-    setTimeout(() => { if (note.textContent === text) note.textContent = ""; }, 5000);
-  } catch (err) {
-    note.textContent = `${title} wasn't fully deleted: ${err.message}.`;
-  }
+    await keepInBrowser(file, b.id);
+    openCard(b);
+  } catch (err) { $("cardInfo").textContent = `That file wasn't added: ${err.message}.`; }
 };
+$("cardDelete").onclick = async () => {
+  const id = cardBook.id, title = titleOf(id);
+  if (!confirm(LOCAL
+    ? `Delete "${title}" from your library? The file moves to books/deleted, and your highlights are kept.`
+    : `Remove "${title}" from this browser? Your highlights are kept.`)) return;
+  try {
+    if (openPdf?.id === id) { // let go of the file first
+      const old = openPdf.promise;
+      openPdf = null;
+      await old.then((p) => p.loadingTask.destroy()).catch(() => {});
+    }
+    if (LOCAL) {
+      const res = await fetch("/api/books?name=" + encodeURIComponent(id), { method: "DELETE", headers: { "X-Library": "delete" } });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "restart the library and try again");
+    } else await dbRun("readwrite", (s) => s.delete(id), "files");
+  } catch (err) {
+    $("cardInfo").textContent = `The book wasn't deleted: ${err.message}.`;
+    return;
+  }
+  $("card").close();
+  await loadRoom();
+  $("roomNote").textContent = `${title} was removed.`;
+};
+$("cardMarks").onclick = () => showMarks(cardBook);
 
 /* ============================================================
    3. THE READER
@@ -772,6 +829,7 @@ function showMarks(b) {
     el.onclick = async () => {
       $("marksPanel").close();
       if ($("card").open) $("card").close();
+      if (isLocked(b.id)) { openCard(b); return; }
       if (book) jumpTo(n); else await openReader(b, n);
     };
     return el;

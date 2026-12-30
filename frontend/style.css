@@ -158,8 +158,8 @@ dialog button:hover { background: #3a241a14; }
 .card-text { min-width: 0; flex: 1; }
 .card-text h2 { font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; padding-right: 24px; }
 .card-text button { margin: 14px 6px 0 0; }
-.card-text button.danger { color: #a32a1c; border-color: #a32a1c80; }
-.card-text button.danger:hover { background: #a32a1c1a; }
+dialog button.danger { color: #a3301f; border-color: #a3301f77; }
+dialog button.danger:hover { background: #a3301f18; }
 .bar { height: 6px; background: #3a241a22; border-radius: 3px; overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: var(--wood); }
 .close { position: absolute; top: 10px; right: 10px; border: 0; font-size: 22px; line-height: 1; padding: 6px 10px; }
