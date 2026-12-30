@@ -1,0 +1,5 @@
+# Your books stay on your PC and are never uploaded
+books/
+backend/venv/
+venv/
+__pycache__/

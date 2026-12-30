@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Library</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ========== SCREEN 1: THE ROOM ========== -->
+  <main id="room">
+    <div id="roomSpace"></div>
+    <div id="roomStage">
+      <div id="backLayer">
+        <svg id="backArt" viewBox="0 0 1600 900" aria-hidden="true"></svg>
+        <section aria-label="Bookshelf">
+          <div class="shelf" style="top:226px"><div class="row" id="row-reading"></div><h2>Reading now</h2></div>
+          <div class="shelf" style="top:372px"><div class="row" id="row-not_started"></div><h2>Not started</h2></div>
+          <div class="shelf" style="top:518px"><div class="row" id="row-finished"></div><h2>Finished</h2></div>
+        </section>
+        <button id="wallNote" title="Show another line"><q></q><small></small></button>
+        <button class="hot" id="hotWindow" aria-label="Window: start or stop the rain" data-tip="Rain or shine" style="left:1050px;top:204px;width:300px;height:290px"></button>
+      </div>
+      <div id="frontLayer">
+        <svg id="frontArt" viewBox="0 0 1600 900" aria-hidden="true"></svg>
+        <button id="deskBook" hidden></button>
+        <button class="hot" id="hotLamp" aria-label="Lamps on or off" data-tip="Lamps" style="left:966px;top:190px;width:88px;height:74px"></button>
+        <button class="hot" id="hotCandle" aria-label="Light or blow out the candle" data-tip="Candle" style="left:832px;top:692px;width:64px;height:102px"></button>
+        <button class="hot" id="hotCat" aria-label="Pet the cat" data-tip="Pet the cat" style="left:1182px;top:500px;width:186px;height:90px"></button>
+      </div>
+      <div id="shade"></div><div id="glow"></div><div id="dust" aria-hidden="true"></div>
+      <div id="tip" hidden></div>
+    </div>
+
+    <header class="room-head">
+      <div><p id="greeting"></p><h1>My Library</h1></div>
+      <div class="room-actions">
+        <button id="addBtn" class="primary">Add book</button>
+        <input id="addFile" type="file" accept=".pdf,application/pdf" multiple hidden>
+        <button id="timeBtn" title="Change the time of day"></button>
+        <button id="lampBtn">Lamps</button>
+        <button id="rainBtn">Rain</button>
+        <button id="soundBtn">Sound</button>
+        <button id="backupBtn">Save backup</button>
+        <button id="restoreBtn">Restore</button>
+        <input id="restoreFile" type="file" accept=".json" hidden>
+      </div>
+    </header>
+    <div id="dropHint" hidden>Drop your PDF to put it on the shelf</div>
+    <p id="roomNote" role="status"></p>
+  </main>
+
+  <!-- ========== THE CARD SHOWN WHEN YOU SELECT A BOOK ========== -->
+  <dialog id="card">
+    <button class="close" id="cardClose" aria-label="Close">×</button>
+    <canvas id="cardCover"></canvas>
+    <div class="card-text">
+      <h2 id="cardTitle"></h2>
+      <p id="cardInfo"></p>
+      <div class="bar"><i id="cardBar"></i></div>
+      <button id="cardRead" class="primary"></button>
+      <button id="cardMarks">My highlights</button>
+      <button id="cardDelete" class="danger">Delete book</button>
+    </div>
+  </dialog>
+
+  <!-- ========== SCREEN 2: THE READER ========== -->
+  <main id="reader" hidden>
+    <header class="toolbar">
+      <button id="backBtn">Back to shelf</button>
+      <strong id="readTitle"></strong>
+      <div class="tools" role="group" aria-label="Tools">
+        <button data-tool="read" title="Swipe to turn pages (1)">Read</button>
+        <button data-tool="highlight" title="Drag over a sentence (2)">Highlight</button>
+        <button data-tool="pencil" title="Draw freely (3)">Pencil</button>
+        <button data-tool="eraser" title="Rub over a mark to remove it (4)">Eraser</button>
+      </div>
+      <div class="colors" id="colors" role="group" aria-label="Color"></div>
+      <button id="undoBtn" title="Ctrl + Z">Undo</button>
+      <div class="zoom">
+        <button id="zoomOut" aria-label="Zoom out">−</button>
+        <button id="zoomIn" aria-label="Zoom in">+</button>
+      </div>
+      <button id="warmBtn" title="Cream paper, easier on the eyes">Warm page</button>
+      <button id="marksBtn">My highlights</button>
+    </header>
+
+    <div id="stage"><div id="book"></div></div>
+
+    <footer class="pager">
+      <button id="prevBtn">Previous</button>
+      <span id="pageLabel"></span>
+      <button id="nextBtn">Next</button>
+      <button id="finishBtn" class="primary" hidden>Finished, put it on the shelf</button>
+      <span id="saveNote" role="status"></span>
+    </footer>
+  </main>
+
+  <!-- ========== LIST OF YOUR HIGHLIGHTS ========== -->
+  <dialog id="marksPanel">
+    <button class="close" id="marksClose" aria-label="Close">×</button>
+    <h2>My highlights</h2>
+    <div id="marksList"></div>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
