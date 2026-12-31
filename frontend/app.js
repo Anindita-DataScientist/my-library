@@ -188,6 +188,11 @@ const DECOR = {
 const MAX_MB = 300; // keep the same as in start.py
 let uploading = false;
 
+// Finds the shelf book a file belongs to, even if the copy was renamed a little, like "Book (1).pdf"
+const plainName = (name) => name.replace(/^free\//, "").replace(/\.pdf$/i, "").replace(/\s*\(\d+\)$/, "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+const shelfId = (name) => books.find((b) => b.id === name)?.id
+  || (plainName(name) && books.find((b) => isLocked(b.id) && plainName(b.id) === plainName(name))?.id);
+
 async function keepInBrowser(file, id = file.name) {
   if (!(await file.slice(0, 1024).text()).includes("%PDF-")) throw new Error("it isn't a real PDF");
   if (ownFiles.has(id)) throw new Error("a book with that name is already here");
@@ -198,7 +203,7 @@ async function keepInBrowser(file, id = file.name) {
   return id;
 }
 function sendBook(file, onProgress) {
-  if (!LOCAL) return keepInBrowser(file);
+  if (!LOCAL) return keepInBrowser(file, shelfId(file.name) || file.name);
   return new Promise((ok, fail) => {
     const req = new XMLHttpRequest(); // unlike fetch, this can report progress
     req.open("POST", "/api/books?name=" + encodeURIComponent(file.name));
@@ -295,8 +300,8 @@ async function openCard(b) {
     c.fillRect(0, 0, 380, 540);
     c.fillStyle = "#ffffff55";
     c.fillRect(24, 0, 4, 540);
-    $("cardInfo").textContent = "This book is on the shelf, but its file isn't shared. If you have your own copy, add it to read here. It stays in your browser.";
-    $("cardRead").textContent = "Add my copy";
+    $("cardInfo").textContent = "To read here, choose this book's PDF from your computer. You can select all your books at once. You only do this once: they stay in this browser and are never uploaded.";
+    $("cardRead").textContent = "Choose my PDFs";
     $("cardRead").disabled = false;
     return;
   }
@@ -342,13 +347,26 @@ $("cardRead").onclick = async () => {
   } finally { scene.remove(); }
 };
 $("copyFile").onchange = async (e) => {
-  const file = e.target.files[0], b = cardBook;
+  const files = [...e.target.files], b = cardBook, problems = [];
   e.target.value = "";
-  if (!file) return;
-  try {
-    await keepInBrowser(file, b.id);
-    openCard(b);
-  } catch (err) { $("cardInfo").textContent = `That file wasn't added: ${err.message}.`; }
+  if (!files.length) return;
+  $("cardRead").disabled = true;
+  $("cardInfo").textContent = "Adding…";
+  let added = 0;
+  for (const file of files) {
+    // one file that matches no title is taken as the copy of the book on this card
+    const id = shelfId(file.name) || (files.length === 1 ? b.id : file.name);
+    if (ownFiles.has(id)) continue;
+    try { await keepInBrowser(file, id); added++; }
+    catch (err) { problems.push(`${file.name} wasn't added: ${err.message}.`); }
+  }
+  await loadRoom();
+  const text = [added === 1 ? "1 book is ready to read in this browser." : added ? `${added} books are ready to read in this browser.` : "", ...problems].filter(Boolean).join(" ");
+  $("roomNote").textContent = text;
+  if (!problems.length) setTimeout(() => { if ($("roomNote").textContent === text) $("roomNote").textContent = ""; }, 5000);
+  if (!$("card").open || cardBook !== b) return;
+  await openCard(books.find((x) => x.id === b.id) || b);
+  if (isLocked(b.id)) $("cardInfo").textContent = problems.join(" ") || "None of those files matched this book. Choose its PDF to read it here.";
 };
 $("cardDelete").onclick = async () => {
   const id = cardBook.id, title = titleOf(id);
