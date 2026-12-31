@@ -1,4 +1,4 @@
-/* The room itself: the drawing, the lighting, the weather, the sounds and the cat.
+/* The room itself: the drawing, the lighting, the weather, the sounds and the couple.
    Everything is drawn on a 1600 x 900 stage that is scaled to fit the window. */
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -48,6 +48,31 @@ function planks() {
   return s;
 }
 
+/* The couple sitting on the sofa. The picture ends at the waist, so the legs are drawn here.
+   Everything uses the picture's own size (1580 x 1600); "scale" makes it fit the room. */
+const limb = (d, color, w) => // a leg: a thick rounded line with a dark outline
+  `<path d="${d}" fill="none" stroke-width="${w + 18}"/><path d="${d}" fill="none" stroke="${color}" stroke-width="${w}"/>`;
+const COUPLE = `<g transform="translate(1086 308) scale(.178)" stroke="#2a1512" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
+  <ellipse cx="780" cy="2130" rx="740" ry="46" fill="#0004" stroke="none"/>
+  <image href="images/couple.webp" width="1580" height="1600"/>
+  <!-- one ankle resting on the other knee -->
+  <path d="M106 1610Q106 1545 190 1545H630Q714 1545 714 1610V1680Q714 1730 650 1730H190Q106 1730 106 1650Z" fill="#2f4164"/>
+  ${limb("M236 1660L262 1990", "#2b3b5c", 176)}
+  <path d="M174 2050H352V2130H104Q100 2078 174 2050Z" fill="#f3e6d2"/>
+  <path d="M170 1590L92 1572Q20 1500 -14 1530Q-34 1560 0 1640L36 1752Q50 1786 92 1776L176 1756Z" fill="#f3e6d2"/><path d="M-14 1530Q-34 1560 0 1640L36 1752Q50 1786 92 1776" stroke="#c9b08d" stroke-width="20" fill="none"/>
+  ${limb("M610 1640Q650 1700 590 1696L236 1674", "#33466b", 180)}
+  <path d="M206 1598Q190 1676 206 1752M560 1640Q610 1650 640 1700" stroke="#1f2d49" fill="none"/>
+  <!-- legs crossed at the knee -->
+  <path d="M846 1620Q846 1555 930 1555H1356Q1440 1555 1440 1620V1660Q1440 1710 1380 1710H960Q846 1710 846 1620Z" fill="#eaa5c0"/>
+  ${limb("M1330 1660L1150 1720L1096 1990", "#e79dba", 166)}
+  <path d="M1014 1984L1178 2010" stroke="#d8336b" stroke-width="14"/>
+  <path d="M1010 2050H1180V2130H934Q930 2078 1010 2050Z" fill="#d8336b"/>
+  <path d="M1356 1936L1510 1884Q1590 1950 1606 2020Q1600 2064 1552 2056Q1420 2040 1356 1936Z" fill="#d8336b"/>
+  ${limb("M946 1652L1300 1690L1412 1880", "#f3b3cb", 172)}
+  <path d="M1356 1936L1500 1850" stroke="#d8336b" stroke-width="14"/>
+  <path d="M1210 1640Q1290 1640 1330 1690" stroke="#c96d92" fill="none"/>
+</g>`;
+
 const BACK = `
 <defs>
   <linearGradient id="oak" x2="0" y2="1"><stop stop-color="#dcae74"/><stop offset="1" stop-color="#c48f55"/></linearGradient>
@@ -89,11 +114,6 @@ ${plainBooks(872, 636, 84)}<path d="M836 636v-44q0-14 14-14t14 14v44Z" fill="#c9
 </g>
 <path d="M1200 216V588M1066 372H1334M1066 480H1334" stroke="#d3a269" stroke-width="10"/>
 
-<!-- window seat -->
-<rect x="1022" y="598" width="356" height="70" fill="url(#oak)"/><path d="M1140 604V666M1260 604V666" stroke="#a87342" stroke-width="3"/>
-<rect x="1014" y="580" width="372" height="26" rx="12" fill="#56676b"/><path d="M1026 588H1374" stroke="#74878b" stroke-width="3" stroke-linecap="round"/>
-${cushion(1026, 584, 84, "#d9a441", "#a87a28")}
-
 <!-- floor and curved steps -->
 <rect x="-800" y="664" width="3200" height="240" fill="url(#floorG)"/>
 <g stroke="#5e321b" stroke-width="2" opacity=".5">${planks()}</g>
@@ -104,7 +124,19 @@ ${cushion(1026, 584, 84, "#d9a441", "#a87a28")}
 <path d="M-800 684H330C470 684 470 722 380 744C290 764 250 772 214 800C196 816 190 850 190 940H-800Z" fill="#e2b77f"/>
 ${cushion(60, 742, 130, "#7f8f5f", "#5b6a41")}${cushion(170, 750, 110, "#c9694a", "#96472f")}
 ${cushion(470, 768, 120, "#e9dcc7", "#b9a582")}
-${pot(1480, 716, 1.75)}`;
+<!-- sofa under the window -->
+<ellipse cx="1200" cy="676" rx="212" ry="10" fill="#0003"/>
+<path d="M1022 660h22v16h-16ZM1356 660h22l-6 16h-16Z" fill="#5d351f"/>
+<rect x="1012" y="500" width="376" height="120" rx="26" fill="#56676b"/><path d="M1200 508V584" stroke="#445257" stroke-width="3"/><path d="M1040 508H1360" stroke="#74878b" stroke-width="3" stroke-linecap="round"/>
+<rect x="1014" y="600" width="372" height="64" rx="8" fill="#4a5a5e"/>
+<rect x="1026" y="574" width="173" height="38" rx="12" fill="#647679"/><rect x="1201" y="574" width="173" height="38" rx="12" fill="#647679"/>
+<path d="M1040 580H1186M1214 580H1360" stroke="#7f9195" stroke-width="3" stroke-linecap="round"/>
+<rect x="992" y="546" width="42" height="120" rx="19" fill="#56676b"/><rect x="1366" y="546" width="42" height="120" rx="19" fill="#56676b"/>
+<path d="M1004 556q9-7 18 0M1378 556q9-7 18 0" stroke="#74878b" stroke-width="3" fill="none" stroke-linecap="round"/>
+${cushion(1030, 578, 76, "#d9a441", "#a87a28")}
+
+${COUPLE}
+${pot(1500, 716, 1.6)}`;
 
 const FRONT = `
 <!-- round table -->
@@ -119,17 +151,6 @@ const FRONT = `
 <!-- candle -->
 <ellipse cx="864" cy="788" rx="26" ry="8" fill="#0002"/><rect x="848" y="742" width="32" height="46" rx="5" fill="#f3e6d2"/><path d="M864 742v-9" stroke="#3a241a" stroke-width="3"/>
 <g class="flame"><path d="M864 700q15 19 9 30t-18 0q-4-13 9-30" fill="#ffb640"/><path d="M864 715q7 9 4 15t-8 0q-2-6 4-15" fill="#fff1b8"/></g>
-<!-- cat -->
-<g class="cat">
-  <path class="tail" d="M1330 572q34 4 34 30t-22 22" stroke="#d58a4c" stroke-width="13" fill="none" stroke-linecap="round"/>
-  <g class="breath"><path d="M1208 582q-4-46 54-48q70-2 74 48Z" fill="#d58a4c"/><path d="M1268 535q6 12 2 22M1290 539q8 12 3 22M1310 549q7 10 1 20" stroke="#b06a33" stroke-width="5" fill="none" stroke-linecap="round"/></g>
-  <g class="head"><path d="M1190 534l2-28 20 14ZM1244 534l-2-28-20 14Z" fill="#d58a4c"/><path d="M1196 524l1-10 8 6ZM1238 524l-1-10-8 6Z" fill="#f1b7a0"/>
-    <ellipse cx="1217" cy="546" rx="32" ry="27" fill="#e09a5c"/><path d="M1217 520v12M1207 522l2 9M1227 522l-2 9" stroke="#b06a33" stroke-width="4" stroke-linecap="round"/>
-    <g class="shut" stroke="#4a2a18" stroke-width="3" fill="none" stroke-linecap="round"><path d="M1199 546q6 6 12 0M1223 546q6 6 12 0"/></g>
-    <g class="open" fill="#4a2a18"><ellipse cx="1205" cy="545" rx="4.5" ry="6"/><ellipse cx="1229" cy="545" rx="4.5" ry="6"/></g>
-    <path d="M1213 555h8l-4 5Z" fill="#a8503e"/><path d="M1217 560q-5 6-9 2M1217 560q5 6 9 2" stroke="#4a2a18" stroke-width="2" fill="none"/></g>
-  <ellipse cx="1222" cy="580" rx="17" ry="8" fill="#f0c090"/>
-</g>
 <!-- hanging lamps -->
 ${[[330, 196], [700, 196], [1010, 236]].map(([x, y]) => `<g><path d="M${x} 0V${y - 30}" stroke="#1c120d" stroke-width="3"/>
   <circle class="bulb" cx="${x}" cy="${y + 4}" r="13"/><path d="M${x - 36} ${y}q4-34 36-36q32 2 36 36Z" fill="#445257"/><path d="M${x - 36} ${y}H${x + 36}" stroke="#d9a441" stroke-width="4"/></g>`).join("")}`;
@@ -167,16 +188,7 @@ export function pageSound() {
   g.linearRampToValueAtTime(0, t + 0.36);
   src.stop(t + 0.4);
 }
-function purr() {
-  if (!look.sound) return;
-  startAudio();
-  const { src, g } = hiss("lowpass", 170), t = audio.currentTime;
-  for (let i = 0; i < 56; i++) g.setValueAtTime(i % 2 ? 0.12 : 0.5 * Math.sin((Math.PI * i) / 56) + 0.05, t + i * 0.045);
-  g.linearRampToValueAtTime(0, t + 2.6);
-  src.stop(t + 2.7);
-}
-
-/* ---------- Light, weather and the cat ---------- */
+/* ---------- Light and weather ---------- */
 const hour = new Date().getHours();
 const look = { time: hour >= 6 && hour < 16 ? "day" : hour >= 16 && hour < 20 ? "evening" : "night", lamps: true, candle: true, rain: false, sound: true };
 try { Object.assign(look, JSON.parse(localStorage.getItem("room-look"))); } catch { /* first visit */ }
@@ -200,24 +212,6 @@ function set(key, value) {
 }
 const flip = (key) => () => set(key, !look[key]);
 
-let napTimer;
-function petCat() {
-  $("room").classList.add("awake");
-  clearTimeout(napTimer);
-  napTimer = setTimeout(() => $("room").classList.remove("awake"), 2800);
-  purr();
-  if (calm.matches) return;
-  for (let i = 0; i < 4; i++) {
-    const h = document.createElement("span");
-    h.className = "heart";
-    h.textContent = "♥";
-    h.style.left = 1200 + i * 22 + "px";
-    h.style.animationDelay = i * 0.18 + "s";
-    h.onanimationend = () => h.remove();
-    $("frontLayer").append(h);
-  }
-}
-
 /* ---------- Fit the 1600 x 900 stage to the window ---------- */
 function fit() {
   const w = innerWidth, h = innerHeight;
@@ -240,7 +234,6 @@ export function initRoom() {
   $("lampBtn").onclick = $("hotLamp").onclick = flip("lamps");
   $("hotCandle").onclick = flip("candle");
   $("soundBtn").onclick = flip("sound");
-  $("hotCat").onclick = petCat;
   // browsers only allow sound after the first click
   addEventListener("pointerdown", updateRainSound, { once: true });
   addEventListener("resize", fit);
