@@ -117,14 +117,18 @@ ${plainBooks(872, 636, 84)}<path d="M836 636v-44q0-14 14-14t14 14v44Z" fill="#c9
 <!-- floor and curved steps -->
 <rect x="-800" y="664" width="3200" height="240" fill="url(#floorG)"/>
 <g stroke="#5e321b" stroke-width="2" opacity=".5">${planks()}</g>
-<ellipse cx="1040" cy="852" rx="400" ry="60" fill="#cdb58f"/><ellipse cx="1040" cy="852" rx="372" ry="53" fill="none" stroke="#a86f4e" stroke-width="5"/>
+<g class="deskOnly"><ellipse cx="1040" cy="852" rx="400" ry="60" fill="#cdb58f"/><ellipse cx="1040" cy="852" rx="372" ry="53" fill="none" stroke="#a86f4e" stroke-width="5"/>
 <g transform="translate(0 30)" fill="#445257"><path d="M-800 700H540C730 700 740 752 640 784C540 814 470 812 420 846C398 862 392 880 390 940H-800Z"/></g>
 <path d="M-800 700H540C730 700 740 752 640 784C540 814 470 812 420 846C398 862 392 880 390 940H-800Z" fill="url(#oak)"/>
 <g transform="translate(0 26)" fill="#4f5f64"><path d="M-800 684H330C470 684 470 722 380 744C290 764 250 772 214 800C196 816 190 850 190 940H-800Z"/></g>
 <path d="M-800 684H330C470 684 470 722 380 744C290 764 250 772 214 800C196 816 190 850 190 940H-800Z" fill="#e2b77f"/>
 ${cushion(60, 742, 130, "#7f8f5f", "#5b6a41")}${cushion(170, 750, 110, "#c9694a", "#96472f")}
 ${cushion(470, 768, 120, "#e9dcc7", "#b9a582")}
-<!-- sofa under the window -->
+</g>
+<g class="tallOnly"><rect x="-800" y="903" width="3200" height="1400" fill="#7a4527"/>
+  <g stroke="#5e321b" stroke-width="3" opacity=".5">${Array.from({ length: 50 }, (_, i) => { const d = (i - 25) * 110 + 50; return `<path d="M${800 + d} 900L${800 + d * 3.7} 2000"/>`; }).join("")}</g></g>
+<g id="nook"><!-- sofa under the window; on phones it moves in front of the shelf -->
+<g class="tallOnly"><ellipse cx="1200" cy="684" rx="246" ry="27" fill="#cdb58f"/><ellipse cx="1200" cy="684" rx="228" ry="22" fill="none" stroke="#a86f4e" stroke-width="4"/></g>
 <ellipse cx="1200" cy="676" rx="212" ry="10" fill="#0003"/>
 <path d="M1022 660h22v16h-16ZM1356 660h22l-6 16h-16Z" fill="#5d351f"/>
 <rect x="1012" y="500" width="376" height="120" rx="26" fill="#56676b"/><path d="M1200 508V584" stroke="#445257" stroke-width="3"/><path d="M1040 508H1360" stroke="#74878b" stroke-width="3" stroke-linecap="round"/>
@@ -135,11 +139,11 @@ ${cushion(470, 768, 120, "#e9dcc7", "#b9a582")}
 <path d="M1004 556q9-7 18 0M1378 556q9-7 18 0" stroke="#74878b" stroke-width="3" fill="none" stroke-linecap="round"/>
 ${cushion(1030, 578, 76, "#d9a441", "#a87a28")}
 
-${COUPLE}
+${COUPLE}</g>
 ${pot(1500, 716, 1.6)}`;
 
 const FRONT = `
-<!-- round table -->
+<g class="deskOnly"><!-- round table -->
 <ellipse cx="1040" cy="874" rx="180" ry="24" fill="#0004"/>
 <path d="M960 800H1120L1140 866Q1040 888 940 866Z" fill="#445257"/>
 <ellipse cx="1040" cy="800" rx="250" ry="52" fill="#a06a3c"/><ellipse cx="1040" cy="788" rx="250" ry="52" fill="#dfb27a"/>
@@ -151,6 +155,7 @@ const FRONT = `
 <!-- candle -->
 <ellipse cx="864" cy="788" rx="26" ry="8" fill="#0002"/><rect x="848" y="742" width="32" height="46" rx="5" fill="#f3e6d2"/><path d="M864 742v-9" stroke="#3a241a" stroke-width="3"/>
 <g class="flame"><path d="M864 700q15 19 9 30t-18 0q-4-13 9-30" fill="#ffb640"/><path d="M864 715q7 9 4 15t-8 0q-2-6 4-15" fill="#fff1b8"/></g>
+</g>
 <!-- hanging lamps -->
 ${[[330, 196], [700, 196], [1010, 236]].map(([x, y]) => `<g><path d="M${x} 0V${y - 30}" stroke="#1c120d" stroke-width="3"/>
   <circle class="bulb" cx="${x}" cy="${y + 4}" r="13"/><path d="M${x - 36} ${y}q4-34 36-36q32 2 36 36Z" fill="#445257"/><path d="M${x - 36} ${y}H${x + 36}" stroke="#d9a441" stroke-width="4"/></g>`).join("")}`;
@@ -212,9 +217,27 @@ function set(key, value) {
 }
 const flip = (key) => () => set(key, !look[key]);
 
+/* ---------- Upright phones: the shelf fills the width, and the sofa stands in front of it ---------- */
+function fitTall(w, h) {
+  const k = w / 638; // the shelf with your books is 638 wide, starting at x = 196
+  const top = document.querySelector(".room-head").offsetHeight - 24 - 206 * k;
+  const room = (h - top) / k - 668; // floor left below the shelf
+  const s = Math.max(0.62, Math.min(1.3, (room - 30) / 372));
+  const st = $("roomStage").style;
+  st.transform = `scale(${k})`;
+  st.top = top + "px";
+  st.left = -196 * k + "px";
+  $("roomSpace").style.width = "100%";
+  const feet = 668 + Math.max(372 * s, room / 2 + 186 * s);
+  $("nook").style.transform = `translate(${515 - 1200 * s}px, ${feet - 692 * s}px) scale(${s})`;
+}
+
 /* ---------- Fit the 1600 x 900 stage to the window ---------- */
 function fit() {
-  const w = innerWidth, h = innerHeight;
+  const w = innerWidth, h = innerHeight, tall = w / h < 0.8;
+  $("room").classList.toggle("tall", tall); // phones and tablets held upright
+  if (tall) return fitTall(w, h);
+  $("nook").style.transform = "";
   const k = Math.max(h / 900, Math.min(w / 1600, h / 770));
   const st = $("roomStage").style;
   st.transform = `scale(${k})`;
@@ -237,6 +260,8 @@ export function initRoom() {
   // browsers only allow sound after the first click
   addEventListener("pointerdown", updateRainSound, { once: true });
   addEventListener("resize", fit);
+  // the title bar changes height when it wraps, or when you come back from the reader
+  new ResizeObserver(() => { if (!$("room").hidden) fit(); }).observe(document.querySelector(".room-head"));
   $("room").addEventListener("pointermove", (e) => {
     if (e.pointerType !== "mouse" || calm.matches) return;
     $("roomStage").style.setProperty("--mx", (e.clientX / innerWidth - 0.5).toFixed(3));

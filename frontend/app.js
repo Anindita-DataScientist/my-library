@@ -433,9 +433,11 @@ function layout() {
   if (!book) return;
   stopTurn();
   const keep = Math.max(1, current);
-  const w = $("stage").clientWidth - 32, h = $("stage").clientHeight - 32;
-  twoPages = w > h * 1.05 && w > 760;
-  const fit = Math.min(h / ratio, twoPages ? w / 2 : w);
+  const pad = parseFloat(getComputedStyle($("stage")).paddingLeft) * 2;
+  const w = $("stage").clientWidth - pad, h = $("stage").clientHeight - pad;
+  const sideways = innerHeight <= 500 && w > h; // a phone held sideways: one big page that you scroll
+  twoPages = !sideways && w > h * 1.05 && w > 760;
+  const fit = sideways ? Math.min(w, 680) : Math.min(h / ratio, twoPages ? w / 2 : w);
   pageW = Math.floor(fit * zoom);
   pageH = Math.floor(pageW * ratio);
   $("book").style.width = pageW * (twoPages ? 2 : 1) + "px";
@@ -548,6 +550,7 @@ function finishTurn(commit) {
 function settle(commit) {
   if (commit) {
     current = turn.target;
+    if (!twoPages) $("stage").scrollTop = 0;
     book.page = Math.max(1, current);
     book.lastRead = Date.now();
     save(book);

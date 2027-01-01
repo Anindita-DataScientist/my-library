@@ -202,4 +202,31 @@ dialog button.danger:hover { background: #a3301f18; }
   #readTitle { display: none; }
   #card[open] { flex-direction: column; align-items: flex-start; }
 }
+/* ---------- Phones: room.js adds .tall when the screen is upright ---------- */
+.tallOnly { display: none; }
+.tall .tallOnly { display: inline; }
+#room.tall { overflow: hidden; }
+.tall .deskOnly, .tall #deskBook, .tall .hot, .tall #wallNote, .tall #dust { display: none; }
+.tall #shade { bottom: -1600px; }
+button { touch-action: manipulation; }
+@media (hover: none) { #tip { display: none; } } /* labels are for a mouse */
+
+@media (max-width: 860px), (max-height: 500px) {
+  .wide { display: none; }
+  #readTitle { display: none; }
+  .toolbar { gap: 6px; padding: 6px; justify-content: center; }
+  .toolbar button { min-height: 36px; padding: 4px 7px; }
+  .tools, .colors { order: 2; }
+  .tools { gap: 3px; } .colors { gap: 2px; }
+  .colors button { width: 25px; min-height: 25px; height: 25px; padding: 0; }
+  .pager { padding: 6px; gap: 6px 10px; }
+  .pager button { min-height: 38px; }
+  #stage { padding: 8px; }
+  dialog { padding: 20px; max-height: 92vh; max-height: 92dvh; }
+}
+@media (max-height: 500px) {
+  #card[open] { flex-direction: row; align-items: center; }
+  #cardCover { width: auto; height: auto; max-width: 30vw; max-height: 72vh; }
+  .pager { padding: 3px 6px; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; animation: none !important; } }
