@@ -953,7 +953,7 @@ $("voicePick").onchange = (e) => choose(tts.prefs.lang === "auto" ? voice.lang :
 if (tts.canSpeak) tts.onVoices(() => showVoice($("voiceNote").textContent));
 
 /* ============================================================
-   6. MY HIGHLIGHTS, BACKUP AND RESTORE
+   6. MY HIGHLIGHTS
    ============================================================ */
 function showMarks(b) {
   const items = Object.entries(b.marks).sort((x, y) => x[0] - y[0])
@@ -975,33 +975,5 @@ function showMarks(b) {
   $("marksPanel").showModal();
 }
 $("marksClose").onclick = () => $("marksPanel").close();
-
-$("backupBtn").onclick = async () => {
-  const data = await dbRun("readonly", (s) => s.getAll());
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "my-library", books: data })], { type: "application/json" }));
-  a.download = "library-backup.json";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  $("roomNote").textContent = "Backup saved to your Downloads folder.";
-};
-$("restoreBtn").onclick = () => $("restoreFile").click();
-$("restoreFile").onchange = async (e) => {
-  const file = e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
-  let data;
-  try {
-    data = JSON.parse(await file.text());
-    if (data.app !== "my-library" || !Array.isArray(data.books)) throw new Error();
-  } catch {
-    $("roomNote").textContent = "That isn't a library backup file.";
-    return;
-  }
-  if (!confirm("Replace the highlights you have now with the ones in this backup?")) return;
-  await dbRun("readwrite", (s) => { data.books.forEach((b) => s.put(b)); });
-  await loadRoom();
-  $("roomNote").textContent = "Backup restored.";
-};
 
 loadRoom();
