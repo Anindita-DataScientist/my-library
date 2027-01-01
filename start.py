@@ -14,7 +14,7 @@ FRONTEND = ROOT / "frontend"
 BOOKS = ROOT / "books"            # private: never leaves this PC
 DELETED = BOOKS / "deleted"       # deleted books wait here
 FREE = FRONTEND / "free"          # books anyone may read: these go online
-SHARED_LIST = FRONTEND / "books.json"  # the titles visitors see online
+SHARED_LIST = FRONTEND / "books.json"  # the free books visitors see online
 MAX_MB = 300  # biggest PDF that can be uploaded
 PORT = 5500  # keep this the same: the browser stores highlights per address
 
@@ -45,7 +45,8 @@ def make_title(book_id):
 
 
 def update_shared_list():
-    """Keep books.json in step with the folders, without undoing your own edits."""
+    """Keep books.json in step with the free folder, without undoing your own edits.
+    Books in the private folder are never written there, because the file goes online."""
     try:
         old = {b["id"]: b for b in json.loads(SHARED_LIST.read_text("utf-8"))}
     except FileNotFoundError:
@@ -53,10 +54,10 @@ def update_shared_list():
     except (ValueError, KeyError, TypeError):
         print("frontend/books.json has a typing mistake, so it was left alone.")
         return {}
-    new = [old.get(i) or {"id": i, "title": make_title(i), "show": True} for i in pdf_ids()]
+    new = [old.get(i) or {"id": i, "title": make_title(i), "show": True} for i in pdf_ids() if i.startswith("free/")]
     if new != list(old.values()) or not SHARED_LIST.exists():
         rows = ",\n".join("  " + json.dumps(b, ensure_ascii=False) for b in new)
-        SHARED_LIST.write_text(f"[\n{rows}\n]\n", "utf-8")
+        SHARED_LIST.write_text(f"[\n{rows}\n]\n" if rows else "[]\n", "utf-8")
     return {b["id"]: b.get("title") or make_title(b["id"]) for b in new}
 
 
@@ -140,7 +141,7 @@ class Handler(SimpleHTTPRequestHandler):
                        if f.is_file() and not f.name.startswith("."))
         self.send_json({
             "books": pdf_ids(),
-            "titles": update_shared_list(),
+            "titles": {**{i: make_title(i) for i in pdf_ids()}, **update_shared_list()},
             "skipped": [n for n in files if not n.lower().endswith(".pdf")],
         })
 

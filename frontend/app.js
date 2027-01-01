@@ -54,13 +54,13 @@ let books = [];
 const arriving = new Set(); // books that should drop onto the shelf
 
 // On your PC, start.py gives us the books folder. Online (GitHub Pages) there is no server:
-// visitors see the titles in books.json, open the free books, and add their own PDFs.
+// every visitor starts with an empty shelf and sees only the PDFs they add, kept in their own browser.
+// Books you put in frontend/free are the exception: those are shown to everyone.
 const LOCAL = ["127.0.0.1", "localhost"].includes(location.hostname);
 let titles = {};
 let ownFiles = new Set(); // ids of PDFs kept in this browser
 
 const titleOf = (id) => titles[id] || id.replace(/^free\//, "").replace(/\.pdf$/i, "").replace(/_+/g, " ").trim();
-const isLocked = (id) => !LOCAL && !ownFiles.has(id) && !id.startsWith("free/");
 
 async function getList() {
   if (LOCAL) {
@@ -69,7 +69,7 @@ async function getList() {
     return res.json();
   }
   const res = await fetch("books.json", { cache: "no-cache" });
-  const shared = res.ok ? (await res.json()).filter((b) => b.show !== false) : [];
+  const shared = res.ok ? (await res.json()).filter((b) => b.show !== false && b.id.startsWith("free/")) : [];
   ownFiles = new Set(await dbRun("readonly", (s) => s.getAllKeys(), "files"));
   return {
     books: [...new Set([...shared.map((b) => b.id), ...ownFiles])],
@@ -96,7 +96,7 @@ async function loadRoom() {
   const saved = new Map((await dbRun("readonly", (s) => s.getAll())).map((r) => [r.id, r]));
   books = list.books.map((id) => saved.get(id) || newBook(id));
   $("roomNote").textContent = !list.books.length
-    ? "Your shelf is empty. Click Add book to choose a PDF."
+    ? "Your shelf is empty. Click Add book to choose a PDF." + (LOCAL ? "" : " Only you will see it.")
     : list.skipped.length ? `Only PDF books work for now. Skipped: ${list.skipped.join(", ")}` : "";
   drawRoom();
 }
@@ -189,11 +189,6 @@ const DECOR = {
 const MAX_MB = 300; // keep the same as in start.py
 let uploading = false;
 
-// Finds the shelf book a file belongs to, even if the copy was renamed a little, like "Book (1).pdf"
-const plainName = (name) => name.replace(/^free\//, "").replace(/\.pdf$/i, "").replace(/\s*\(\d+\)$/, "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
-const shelfId = (name) => books.find((b) => b.id === name)?.id
-  || (plainName(name) && books.find((b) => isLocked(b.id) && plainName(b.id) === plainName(name))?.id);
-
 async function keepInBrowser(file, id = file.name) {
   if (!(await file.slice(0, 1024).text()).includes("%PDF-")) throw new Error("it isn't a real PDF");
   if (ownFiles.has(id)) throw new Error("a book with that name is already here");
@@ -204,7 +199,7 @@ async function keepInBrowser(file, id = file.name) {
   return id;
 }
 function sendBook(file, onProgress) {
-  if (!LOCAL) return keepInBrowser(file, shelfId(file.name) || file.name);
+  if (!LOCAL) return keepInBrowser(file);
   return new Promise((ok, fail) => {
     const req = new XMLHttpRequest(); // unlike fetch, this can report progress
     req.open("POST", "/api/books?name=" + encodeURIComponent(file.name));
@@ -288,7 +283,7 @@ async function openCard(b) {
   $("cardInfo").textContent = "Opening…";
   $("cardBar").style.width = "0";
   $("cardRead").disabled = $("cardListen").disabled = true;
-  $("cardListen").hidden = isLocked(b.id) || !tts.canSpeak;
+  $("cardListen").hidden = !tts.canSpeak;
   $("cardRead").textContent = b.status === "finished" ? "Read again"
     : b.status === "reading" ? `Continue from page ${b.page}` : "Start reading";
   $("cardMarks").hidden = !Object.values(b.marks).some((m) => m.length);
@@ -296,17 +291,6 @@ async function openCard(b) {
   cover.width = 380; cover.height = 540;
   $("cardDelete").hidden = !LOCAL && !ownFiles.has(b.id);
   if (!$("card").open) $("card").showModal();
-  if (isLocked(b.id)) {
-    const c = cover.getContext("2d");
-    c.fillStyle = spineColor(b.id);
-    c.fillRect(0, 0, 380, 540);
-    c.fillStyle = "#ffffff55";
-    c.fillRect(24, 0, 4, 540);
-    $("cardInfo").textContent = "To read here, choose this book's PDF from your computer. You can select all your books at once. You only do this once: they stay in this browser and are never uploaded.";
-    $("cardRead").textContent = "Choose my PDFs";
-    $("cardRead").disabled = false;
-    return;
-  }
   try {
     const pdf = await getPdf(b.id);
     if (cardBook !== b) return;
@@ -339,7 +323,6 @@ $("cardListen").onclick = async () => {
 $("cardRead").onclick = () => startReading();
 async function startReading() {
   const b = cardBook;
-  if (isLocked(b.id)) { $("copyFile").click(); return; }
   const cover = document.createElement("img"), box = document.createElement("div"), scene = document.createElement("div");
   cover.src = $("cardCover").toDataURL();
   cover.alt = "";
@@ -354,28 +337,6 @@ async function startReading() {
     await Promise.all([openReader(b, b.status === "finished" ? 1 : b.page), new Promise((ok) => setTimeout(ok, wait))]);
   } finally { scene.remove(); }
 }
-$("copyFile").onchange = async (e) => {
-  const files = [...e.target.files], b = cardBook, problems = [];
-  e.target.value = "";
-  if (!files.length) return;
-  $("cardRead").disabled = true;
-  $("cardInfo").textContent = "Adding…";
-  let added = 0;
-  for (const file of files) {
-    // one file that matches no title is taken as the copy of the book on this card
-    const id = shelfId(file.name) || (files.length === 1 ? b.id : file.name);
-    if (ownFiles.has(id)) continue;
-    try { await keepInBrowser(file, id); added++; }
-    catch (err) { problems.push(`${file.name} wasn't added: ${err.message}.`); }
-  }
-  await loadRoom();
-  const text = [added === 1 ? "1 book is ready to read in this browser." : added ? `${added} books are ready to read in this browser.` : "", ...problems].filter(Boolean).join(" ");
-  $("roomNote").textContent = text;
-  if (!problems.length) setTimeout(() => { if ($("roomNote").textContent === text) $("roomNote").textContent = ""; }, 5000);
-  if (!$("card").open || cardBook !== b) return;
-  await openCard(books.find((x) => x.id === b.id) || b);
-  if (isLocked(b.id)) $("cardInfo").textContent = problems.join(" ") || "None of those files matched this book. Choose its PDF to read it here.";
-};
 $("cardDelete").onclick = async () => {
   const id = cardBook.id, title = titleOf(id);
   if (!confirm(LOCAL
@@ -1006,7 +967,6 @@ function showMarks(b) {
     el.onclick = async () => {
       $("marksPanel").close();
       if ($("card").open) $("card").close();
-      if (isLocked(b.id)) { openCard(b); return; }
       if (book) jumpTo(n); else await openReader(b, n);
     };
     return el;
