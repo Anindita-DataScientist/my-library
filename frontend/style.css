@@ -171,6 +171,15 @@ dialog button.danger:hover { background: #a3301f18; }
 .colors button { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid #0000; background-clip: padding-box; }
 .colors button[aria-pressed="true"] { border-color: var(--cream); }
 .pager { justify-content: center; }
+#voiceBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; padding: 6px 16px; background: #3f2a1f; }
+#voiceBar label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+#voiceBar select { font: inherit; color: var(--cream); background: #1c110c; border: 1px solid #ffffff40; border-radius: 6px; padding: 6px; max-width: 200px; }
+#voiceBar select:focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; }
+#voicePlay { min-width: 72px; }
+#voiceNote { margin: 0; font-size: 13px; text-align: center; }
+#voiceNote:empty { display: none; }
+#voiceBtn[aria-pressed="true"] { background: var(--cream); color: var(--ink); }
+.narrow { display: none; }
 #pageLabel { min-width: 120px; text-align: center; font-variant-numeric: tabular-nums; }
 #saveNote { font-size: 14px; min-width: 50px; }
 
@@ -213,6 +222,12 @@ button { touch-action: manipulation; }
 
 @media (max-width: 860px), (max-height: 500px) {
   .wide { display: none; }
+  .narrow { display: inline; }
+  #voiceBar { gap: 5px; padding: 5px 6px; }
+  #voiceBar button, #voiceBar select { min-height: 36px; padding: 4px 8px; }
+  #voiceBar label { font-size: 0; gap: 0; } /* the boxes speak for themselves */
+  #voiceBar select { font-size: 14px; max-width: 128px; }
+  #voiceNote { flex-basis: 100%; font-size: 12px; line-height: 1.3; }
   #readTitle { display: none; }
   .toolbar { gap: 6px; padding: 6px; justify-content: center; }
   .toolbar button { min-height: 36px; padding: 4px 7px; }

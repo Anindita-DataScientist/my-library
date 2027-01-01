@@ -60,6 +60,7 @@
       <p id="cardInfo"></p>
       <div class="bar"><i id="cardBar"></i></div>
       <button id="cardRead" class="primary"></button>
+      <button id="cardListen">Listen with voice</button>
       <button id="cardMarks">My highlights</button>
       <button id="cardDelete" class="danger">Delete book</button>
       <input id="copyFile" type="file" accept=".pdf,application/pdf" multiple hidden>
@@ -84,8 +85,24 @@
         <button id="zoomIn" aria-label="Zoom in">+</button>
       </div>
       <button id="warmBtn" title="Cream paper, easier on the eyes">Warm<span class="wide"> page</span></button>
-      <button id="marksBtn">My highlights</button>
+      <button id="marksBtn"><span class="wide">My highlights</span><span class="narrow">Marks</span></button>
+      <button id="voiceBtn" title="A voice reads the book to you">Listen</button>
     </header>
+
+    <div id="voiceBar" role="group" aria-label="Listen with voice" hidden>
+      <button id="voicePlay" class="primary">Pause</button>
+      <button id="voiceBack" title="Previous sentence" aria-label="Previous sentence">⟨</button>
+      <button id="voiceSkip" title="Next sentence" aria-label="Next sentence">⟩</button>
+      <label>Language <select id="voiceLang">
+        <option value="auto">Automatic</option><option value="en">English</option><option value="hi">हिन्दी (Hindi)</option>
+      </select></label>
+      <label>Voice <select id="voicePick"></select></label>
+      <label>Speed <select id="voiceRate">
+        <option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+      </select></label>
+      <button id="voiceStop">Stop</button>
+      <p id="voiceNote" role="status"></p>
+    </div>
 
     <div id="stage"><div id="book"></div></div>
 

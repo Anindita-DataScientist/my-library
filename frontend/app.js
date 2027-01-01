@@ -1,5 +1,6 @@
 import * as pdfjs from "./lib/pdfjs/pdf.min.mjs";
 import { initRoom, pageSound } from "./room.js";
+import * as tts from "./voice.js";
 
 const LIB = new URL("./lib/pdfjs/", import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = LIB + "pdf.worker.min.mjs";
@@ -286,7 +287,8 @@ async function openCard(b) {
   $("cardTitle").textContent = titleOf(b.id);
   $("cardInfo").textContent = "Opening…";
   $("cardBar").style.width = "0";
-  $("cardRead").disabled = true;
+  $("cardRead").disabled = $("cardListen").disabled = true;
+  $("cardListen").hidden = isLocked(b.id) || !tts.canSpeak;
   $("cardRead").textContent = b.status === "finished" ? "Read again"
     : b.status === "reading" ? `Continue from page ${b.page}` : "Start reading";
   $("cardMarks").hidden = !Object.values(b.marks).some((m) => m.length);
@@ -312,7 +314,7 @@ async function openCard(b) {
     const done = b.status === "finished" ? 100 : b.status === "reading" ? Math.round((b.page / b.total) * 100) : 0;
     $("cardInfo").textContent = `${b.total} pages, ${done}% read`;
     $("cardBar").style.width = done + "%";
-    $("cardRead").disabled = false;
+    $("cardRead").disabled = $("cardListen").disabled = false;
     const page = await pdf.getPage(1);
     const vp = page.getViewport({ scale: 380 / page.getViewport({ scale: 1 }).width });
     const temp = document.createElement("canvas");
@@ -329,7 +331,13 @@ async function openCard(b) {
   }
 }
 $("cardClose").onclick = () => $("card").close();
-$("cardRead").onclick = async () => {
+$("cardListen").onclick = async () => {
+  tts.unlock();
+  await startReading();
+  startVoice();
+};
+$("cardRead").onclick = () => startReading();
+async function startReading() {
   const b = cardBook;
   if (isLocked(b.id)) { $("copyFile").click(); return; }
   const cover = document.createElement("img"), box = document.createElement("div"), scene = document.createElement("div");
@@ -345,7 +353,7 @@ $("cardRead").onclick = async () => {
   try {
     await Promise.all([openReader(b, b.status === "finished" ? 1 : b.page), new Promise((ok) => setTimeout(ok, wait))]);
   } finally { scene.remove(); }
-};
+}
 $("copyFile").onchange = async (e) => {
   const files = [...e.target.files], b = cardBook, problems = [];
   e.target.value = "";
@@ -456,10 +464,12 @@ function makePage(n) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `0 0 1000 ${1000 * ratio}`);
   svg.setAttribute("preserveAspectRatio", "none");
-  el.append(canvas, svg);
-  const p = { n, el, svg, words: [] };
+  const spoken = svg.cloneNode(); // the sentence being read aloud
+  el.append(canvas, spoken, svg);
+  const p = { n, el, svg, spoken, words: [] };
   pages.set(n, p);
   drawMarks(p);
+  if (voice.on && n === voice.page) drawSpoken();
   const doc = pdf;
   (async () => {
     const page = await doc.getPage(n);
@@ -496,6 +506,7 @@ function showSpread() {
   $("prevBtn").disabled = prevOf(current) === null;
   $("nextBtn").disabled = nextOf(current) === null;
   $("finishBtn").hidden = nextOf(current) !== null || book.status === "finished";
+  syncVoice();
 }
 
 /* ---------- Page turning ---------- */
@@ -813,6 +824,7 @@ setWarm(warm);
 $("warmBtn").onclick = () => setWarm(!$("stage").classList.contains("warm"));
 
 function closeReader() {
+  stopVoice();
   endDrag();
   stopTurn();
   save(book);
@@ -836,7 +848,151 @@ let resizeTimer;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 150); });
 
 /* ============================================================
-   5. MY HIGHLIGHTS, BACKUP AND RESTORE
+   5. LISTENING: a voice reads the page, marks the sentence and turns the pages
+   ============================================================ */
+const voice = { on: false, paused: false, page: 0, list: [], at: 0, word: -1, lang: "en", run: 0, moving: false, heard: false };
+
+function startVoice() {
+  if (!book || voice.on) return;
+  voice.on = true;
+  voice.heard = false;
+  $("voiceBar").hidden = false;
+  layout(); // the bar takes some of the page's space
+  navigator.wakeLock?.request("screen").then((lock) => { if (voice.on) voice.lock = lock; else lock.release(); }).catch(() => {});
+  readFrom(shown(current)[0]);
+}
+function stopVoice() {
+  if (!voice.on) return;
+  voice.run++;
+  tts.hush();
+  Object.assign(voice, { on: false, paused: false, page: 0, list: [], at: 0, word: -1 });
+  voice.lock?.release().catch(() => {});
+  voice.lock = null;
+  $("voiceBar").hidden = true;
+  showVoice();
+  drawSpoken();
+}
+function pauseVoice(message = "") {
+  voice.run++;
+  tts.hush();
+  voice.paused = true;
+  showVoice(message);
+}
+
+/* Read page n. Pages without text, like covers and pictures, are passed over. */
+async function readFrom(n, last = false) {
+  const run = ++voice.run, doc = pdf, first = n;
+  tts.hush();
+  Object.assign(voice, { paused: false, page: n, list: [], at: 0, word: -1 });
+  showVoice("Finding the words…");
+  drawSpoken();
+  let list = [];
+  try {
+    for (; n <= book.total && n < first + 30; n++) {
+      const page = await doc.getPage(n);
+      const words = readWords(await page.getTextContent(), page.getViewport({ scale: 1 }));
+      if (run !== voice.run) return;
+      if ((list = tts.sentencesOf(words, ratio)).length) break;
+    }
+  } catch {
+    if (run === voice.run) pauseVoice("This page couldn't be read.");
+    return;
+  }
+  if (!list.length) {
+    pauseVoice(voice.heard && n > book.total ? "That's the end of the book."
+      : "There's no text here to read. These pages look like scanned pictures, which the voice can't read.");
+    return;
+  }
+  Object.assign(voice, { page: n, list, at: last ? list.length - 1 : 0 });
+  if (!shown(current).includes(n)) {
+    voice.moving = true; // this page turn is ours, so don't start over because of it
+    if (shown(nextOf(current) ?? current).includes(n)) go(1); else jumpTo(n);
+    voice.moving = false;
+  }
+  speak();
+}
+function speak() {
+  const run = ++voice.run, s = voice.list[voice.at];
+  if (!s) {
+    if (voice.page < book.total) readFrom(voice.page + 1);
+    else pauseVoice("That's the end of the book.");
+    return;
+  }
+  const live = (fn) => (x) => { if (run === voice.run) fn(x); };
+  voice.paused = false;
+  voice.heard = true;
+  voice.word = -1;
+  voice.lang = tts.langOf(s.text);
+  showVoice();
+  drawSpoken(true);
+  tts.say(s, {
+    onWord: live((i) => { voice.word = i; drawSpoken(); }),
+    onEnd: live(() => { voice.at++; speak(); }),
+    onProblem: live(pauseVoice),
+  });
+}
+function syncVoice() { // you turned the page yourself: carry on from there
+  if (!voice.on || voice.moving || turn || shown(current).includes(voice.page)) return;
+  const n = shown(current)[0];
+  if (voice.paused) Object.assign(voice, { page: n, list: [], at: 0 });
+  else readFrom(n);
+}
+function playVoice() { if (voice.list.length) speak(); else readFrom(shown(current)[0]); }
+
+function drawSpoken(follow = false) {
+  for (const p of pages.values()) p.spoken.replaceChildren();
+  const p = pages.get(voice.page), s = voice.list[voice.at];
+  if (!p || !s) return;
+  const { areas } = highlightBetween(s, 0, s.words.length - 1);
+  p.spoken.append(markToSvg({ type: "highlight", color: "#cfe6ff", areas }));
+  if (s.words[voice.word]) p.spoken.append(markToSvg({ type: "highlight", color: "#7fbcff", areas: [s.words[voice.word]] }));
+  const stage = $("stage"); // on a zoomed or sideways page, keep the sentence in view
+  if (follow && stage.scrollHeight > stage.clientHeight) {
+    const box = p.spoken.getBoundingClientRect(), y = box.top + areas[0].y * box.height - stage.getBoundingClientRect().top;
+    if (y < 10 || y > stage.clientHeight * 0.75) stage.scrollBy({ top: y - stage.clientHeight * 0.2, behavior: "smooth" });
+  }
+}
+
+function showVoice(message = "") {
+  $("voiceBtn").setAttribute("aria-pressed", voice.on);
+  $("voicePlay").textContent = voice.paused ? "Play" : "Pause";
+  if (!voice.on) return;
+  const lang = tts.prefs.lang === "auto" ? voice.lang : tts.prefs.lang;
+  const list = tts.voicesFor(lang), chosen = tts.voiceFor(lang);
+  const key = lang + list.map((v) => v.voiceURI).join();
+  if ($("voicePick").dataset.key !== key) { // don't rebuild the list while you're choosing
+    $("voicePick").dataset.key = key;
+    $("voicePick").replaceChildren(...list.map((v) => new Option(v.name.replace(/^Microsoft | - .*$/g, "") + (v.localService ? "" : " (online)"), v.voiceURI)));
+    if (!list.length) $("voicePick").append(new Option("Device voice", ""));
+  }
+  $("voicePick").value = chosen?.voiceURI || "";
+  $("voiceNote").textContent = message || (chosen && !chosen.localService ? "Online voice: the text is sent to the voice's provider to be spoken." : "");
+}
+
+$("voiceBtn").hidden = !tts.canSpeak;
+$("voiceBtn").onclick = () => {
+  if (voice.on) { stopVoice(); layout(); } else { tts.unlock(); startVoice(); }
+};
+$("voiceStop").onclick = () => { stopVoice(); layout(); };
+$("voicePlay").onclick = () => (voice.paused ? playVoice() : pauseVoice());
+$("voiceSkip").onclick = () => { if (voice.list.length) { voice.at++; speak(); } };
+$("voiceBack").onclick = () => {
+  if (voice.at > 0) { voice.at--; speak(); }
+  else if (voice.page > 1) readFrom(voice.page - 1, true);
+};
+$("voiceLang").value = tts.prefs.lang;
+$("voiceRate").value = tts.prefs.rate;
+function choose(key, value) { // use the new choice right away
+  tts.setPref(key, value);
+  if (voice.on && !voice.paused && voice.list.length) speak(); else showVoice();
+}
+$("voiceLang").onchange = (e) => choose("lang", e.target.value);
+$("voiceRate").onchange = (e) => choose("rate", +e.target.value);
+$("voicePick").onchange = (e) => choose(tts.prefs.lang === "auto" ? voice.lang : tts.prefs.lang, e.target.value);
+if (tts.canSpeak) tts.onVoices(() => showVoice($("voiceNote").textContent));
+
+/* ============================================================
+   6. MY HIGHLIGHTS, BACKUP AND RESTORE
    ============================================================ */
 function showMarks(b) {
   const items = Object.entries(b.marks).sort((x, y) => x[0] - y[0])
